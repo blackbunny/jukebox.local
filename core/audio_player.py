@@ -70,9 +70,10 @@ class MockVLCPlayer:
 
 
 class AudioPlayer:
-    def __init__(self, queue_manager, broadcast_callback):
+    def __init__(self, queue_manager, broadcast_callback, history_manager=None):
         self.queue_manager = queue_manager
         self.broadcast_callback = broadcast_callback
+        self.history_manager = history_manager
         self.running = False
         self.thread = None
         self.skip_requested = False
@@ -182,6 +183,9 @@ class AudioPlayer:
                             self.player.play()
                             self.player.audio_set_volume(self.queue_manager.volume)
                             self.queue_manager.set_playing_state(True)
+                            # Only record user-queued tracks to history (exclude fallback radio)
+                            if self.history_manager and next_track.get("added_by_ip") != "system":
+                                self.history_manager.add_to_history(next_track)
                             logger.info(f"Mocking playback of: {next_track['title']}")
                             self.broadcast_callback()
                         else:
@@ -196,6 +200,9 @@ class AudioPlayer:
                             self.player.play()
                             self.player.audio_set_volume(self.queue_manager.volume)
                             self.queue_manager.set_playing_state(True)
+                            # Only record user-queued tracks to history (exclude fallback radio)
+                            if self.history_manager and next_track.get("added_by_ip") != "system":
+                                self.history_manager.add_to_history(next_track)
                             logger.info(f"Started streaming: {next_track['title']}")
                             self.broadcast_callback()
                             time.sleep(0.5)

@@ -8,11 +8,13 @@ import yt_dlp
 
 from core.queue_manager import QueueManager
 from core.audio_player import AudioPlayer
+from core.history_manager import HistoryManager
 
 logger = logging.getLogger("JukeboxAPI")
 
-# Initialize global Queue Manager
+# Initialize global Queue Manager & History Manager
 queue_manager = QueueManager()
+history_manager = HistoryManager()
 
 # WebSocket Connection Manager
 class ConnectionManager:
@@ -56,8 +58,8 @@ def broadcast_state():
     if loop is not None:
         asyncio.run_coroutine_threadsafe(manager.broadcast(queue_manager.get_state()), loop)
 
-# Initialize Audio Player with references to Queue Manager and state broadcaster callback
-audio_player = AudioPlayer(queue_manager, broadcast_state)
+# Initialize Audio Player with references to Queue Manager, state broadcaster callback and History Manager
+audio_player = AudioPlayer(queue_manager, broadcast_state, history_manager=history_manager)
 
 # API App Instance
 app = FastAPI(title="Jukebox-Local")
@@ -73,8 +75,14 @@ class AddTrackRequest(BaseModel):
     play_next: bool = False
     thumbnail: str | None = None
 
-def search_youtube(query: str, max_results: int = 5) -> list[dict]:
-    """Uses yt-dlp to search YouTube and return a lightweight list of results."""
+def search_youtube(query: str, page: int = 1, limit: int = 15) -> list[dict]:
+    """Uses yt-dlp to search YouTube with pagination and return a lightweight list of results."""
+    # Ensure sane boundaries
+    page = max(1, page)
+    limit = max(1, min(50, limit))
+    fetch_count = page * limit
+    offset = (page - 1) * limit
+
     ydl_opts = {
         'default_search': 'ytsearch',
         'max_downloads': 0,
@@ -85,10 +93,11 @@ def search_youtube(query: str, max_results: int = 5) -> list[dict]:
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         try:
-            info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
+            info = ydl.extract_info(f"ytsearch{fetch_count}:{query}", download=False)
             results = []
             if info and 'entries' in info:
-                for entry in info['entries']:
+                entries = list(info['entries'])[offset:fetch_count]
+                for entry in entries:
                     if entry:
                         results.append({
                             "id": entry.get("id"),
@@ -115,16 +124,43 @@ async def get_dashboard(request: Request):
     return templates.TemplateResponse(request=request, name="index.html", context={"client_ip": client_ip})
 
 @app.get("/search")
-async def search_tracks(q: str = Query(..., min_length=1)):
-    """Searches YouTube and returns list of songs."""
-    results = search_youtube(q)
-    return {"results": results}
+async def search_tracks(
+    q: str = Query(..., min_length=1),
+    page: int = Query(1, ge=1),
+    limit: int = Query(15, ge=1, le=50)
+):
+    """Searches YouTube and returns paginated list of songs."""
+    results = search_youtube(q, page=page, limit=limit)
+    return {
+        "results": results,
+        "page": page,
+        "limit": limit,
+        "has_more": len(results) == limit
+    }
+
+@app.get("/history")
+async def get_history(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0)
+):
+    """Retrieves playback history stored in SQLite."""
+    items = history_manager.get_history(limit=limit, offset=offset)
+    return {"history": items}
+
+@app.delete("/history/{history_id}")
+async def delete_history_item(history_id: int, request: Request):
+    """Deletes a history item if added by requesting client's IP or if client is localhost."""
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    success, message = history_manager.delete_history_item(history_id, client_ip)
+    if not success:
+        raise HTTPException(status_code=403, detail=message)
+    return {"success": True, "message": message}
 
 @app.post("/queue/add")
 async def add_track(payload: AddTrackRequest, request: Request):
     """Adds a track to the active queue."""
     client_ip = request.client.host if request.client else "127.0.0.1"
-    track = queue_manager.add_track(
+    success, track, message = queue_manager.add_track(
         title=payload.title,
         url=payload.url,
         duration=payload.duration,
@@ -132,8 +168,10 @@ async def add_track(payload: AddTrackRequest, request: Request):
         play_next=payload.play_next,
         thumbnail=payload.thumbnail
     )
+    if not success:
+        raise HTTPException(status_code=400, detail=message)
     broadcast_state()
-    return {"success": True, "track": track}
+    return {"success": True, "track": track, "message": message}
 
 @app.delete("/queue/remove/{track_id}")
 async def remove_track(track_id: str, request: Request):

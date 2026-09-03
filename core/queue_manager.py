@@ -25,23 +25,32 @@ class QueueManager:
             self.fallback_playlist = shuffled
             self.fallback_index = 0
 
-    def add_track(self, title: str, url: str, duration: int, added_by_ip: str, play_next: bool = False, thumbnail: str = None) -> dict:
-        """Adds a track to the dynamic queue."""
-        track = {
-            "id": uuid.uuid4().hex,
-            "title": title,
-            "url": url,
-            "duration": duration,
-            "added_by_ip": added_by_ip,
-            "thumbnail": thumbnail,
-        }
+    def add_track(self, title: str, url: str, duration: int, added_by_ip: str, play_next: bool = False, thumbnail: str = None) -> tuple[bool, dict | None, str]:
+        """Adds a track to the dynamic queue, preventing duplicate additions."""
         with self.lock:
+            # Check if this track is currently active/playing
+            if self.active_track and self.active_track.get("url") == url:
+                return False, None, "This track is currently playing."
+
+            # Check if this track is already in the upcoming queue
+            for q_track in self.queue:
+                if q_track.get("url") == url:
+                    return False, None, "This track is already in the queue."
+
+            track = {
+                "id": uuid.uuid4().hex,
+                "title": title,
+                "url": url,
+                "duration": duration,
+                "added_by_ip": added_by_ip,
+                "thumbnail": thumbnail,
+            }
             if play_next:
                 # Insert at the beginning of the upcoming queue
                 self.queue.insert(0, track)
             else:
                 self.queue.append(track)
-        return track
+            return True, track, "Track added to queue."
 
     def remove_track(self, track_id: str, client_ip: str) -> tuple[bool, str]:
         """

@@ -233,10 +233,31 @@
             </div>
         </section>
 
-        <!-- Right Column: Queue (Col-span: 5) -->
+        <!-- Right Column: Queue, History & Default Radio (Col-span: 5) -->
         <section class="lg:col-span-5 space-y-6">
-            <!-- Collaborative Queue -->
-            <div class="space-y-4">
+            <!-- Tab Navigation Header -->
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                <div class="flex items-center space-x-1 bg-white/[0.03] p-1 rounded-xl border border-white/5">
+                    <button id="tab-btn-queue" onclick="switchTab('queue')" class="px-3.5 py-1.5 rounded-lg text-xs font-mono font-medium transition-all duration-200 bg-white/10 text-white shadow-sm flex items-center gap-1.5 focus:outline-none">
+                        <i data-lucide="list-music" class="w-3.5 h-3.5"></i>
+                        <span>Queue</span>
+                        <span id="queue-badge" class="ml-0.5 text-[10px] bg-white/10 px-1.5 py-0.2 rounded-full text-white/70">0</span>
+                    </button>
+                    <button id="tab-btn-history" onclick="switchTab('history')" class="px-3.5 py-1.5 rounded-lg text-xs font-mono font-medium transition-all duration-200 text-white/50 hover:text-white hover:bg-white/5 flex items-center gap-1.5 focus:outline-none">
+                        <i data-lucide="history" class="w-3.5 h-3.5"></i>
+                        <span>History</span>
+                        <span id="history-badge" class="ml-0.5 text-[10px] bg-white/10 px-1.5 py-0.2 rounded-full text-white/70">0</span>
+                    </button>
+                    <button id="tab-btn-fallback" onclick="switchTab('fallback')" class="px-3.5 py-1.5 rounded-lg text-xs font-mono font-medium transition-all duration-200 text-white/50 hover:text-white hover:bg-white/5 flex items-center gap-1.5 focus:outline-none">
+                        <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+                        <span>Radio</span>
+                        <span id="fallback-badge" class="ml-0.5 text-[10px] bg-white/10 px-1.5 py-0.2 rounded-full text-white/70">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab 1: Collaborative Queue Pane -->
+            <div id="tab-pane-queue" class="space-y-4">
                 <div class="flex justify-between items-baseline">
                     <div class="space-y-1">
                         <h3 class="text-xs uppercase tracking-widest text-white/40 font-bold font-mono">Collaborative Queue</h3>
@@ -246,20 +267,46 @@
                 </div>
 
                 <!-- Queue list -->
-                <div id="queue-container" class="space-y-3 max-h-[35vh] overflow-y-auto pr-1">
+                <div id="queue-container" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
                     <!-- Dynamic Queue items injected here -->
                     
                     <!-- Queue Empty State -->
-                    <div id="queue-empty" class="hidden text-center py-6 border border-dashed border-white/5 rounded-xl bg-white/[0.01] p-4">
+                    <div id="queue-empty" class="hidden text-center py-8 border border-dashed border-white/5 rounded-xl bg-white/[0.01] p-4">
                         <i data-lucide="music-4" class="w-6 h-6 mx-auto text-white/10 mb-2"></i>
                         <p class="text-xs font-semibold text-white/40">Collaborative Queue is Empty</p>
-                        <p class="text-[11px] text-white/20 mt-0.5">Playing seeds from fallback playlist below.</p>
+                        <p class="text-[11px] text-white/20 mt-0.5">Playing seeds from fallback playlist or search library.</p>
                     </div>
                 </div>
             </div>
 
-            <!-- Default Radio Playlist (Fallback) -->
-            <div class="space-y-4 pt-2">
+            <!-- Tab 2: Playback History Pane -->
+            <div id="tab-pane-history" class="space-y-4 hidden">
+                <div class="flex justify-between items-baseline">
+                    <div class="space-y-1">
+                        <h3 class="text-xs uppercase tracking-widest text-crimson-400 font-bold font-mono">Playback History</h3>
+                        <p class="text-xs text-white/50">Recently played tracks recorded to SQLite.</p>
+                    </div>
+                    <button onclick="fetchHistory()" class="text-xs font-mono text-white/40 hover:text-white flex items-center gap-1 transition-colors" title="Refresh history">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                        <span>Refresh</span>
+                    </button>
+                </div>
+
+                <!-- History list -->
+                <div id="history-container" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                    <!-- Dynamic History items injected here -->
+                    
+                    <!-- History Empty State -->
+                    <div id="history-empty" class="hidden text-center py-8 border border-dashed border-white/5 rounded-xl bg-white/[0.01] p-4">
+                        <i data-lucide="disc" class="w-6 h-6 mx-auto text-white/10 mb-2"></i>
+                        <p class="text-xs font-semibold text-white/40">No Playback History Yet</p>
+                        <p class="text-[11px] text-white/20 mt-0.5">Played tracks will be logged automatically.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Default Radio Playlist (Fallback) Pane -->
+            <div id="tab-pane-fallback" class="space-y-4 hidden">
                 <div class="flex justify-between items-baseline">
                     <div class="space-y-1">
                         <h3 class="text-xs uppercase tracking-widest text-white/40 font-bold font-mono">Default Radio Playlist</h3>
@@ -269,7 +316,7 @@
                 </div>
 
                 <!-- Fallback list -->
-                <div id="fallback-container" class="space-y-3 max-h-[40vh] overflow-y-auto pr-1">
+                <div id="fallback-container" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
                     <!-- Dynamic Fallback items injected here -->
                 </div>
             </div>
@@ -420,13 +467,15 @@
             const queueContainer = document.getElementById('queue-container');
             const queueEmpty = document.getElementById('queue-empty');
             const queueCountBadge = document.getElementById('queue-count');
+            const queueTabBadge = document.getElementById('queue-badge');
             
             // Filter elements to preserve empty state panel
             const currentItems = queueContainer.querySelectorAll('.queue-item-card');
             currentItems.forEach(el => el.remove());
 
             const queueTracks = state.queue || [];
-            queueCountBadge.innerText = `${queueTracks.length} track${queueTracks.length === 1 ? '' : 's'}`;
+            if (queueCountBadge) queueCountBadge.innerText = `${queueTracks.length} track${queueTracks.length === 1 ? '' : 's'}`;
+            if (queueTabBadge) queueTabBadge.innerText = queueTracks.length;
 
             if (queueTracks.length === 0) {
                 queueEmpty.classList.remove('hidden');
@@ -480,11 +529,13 @@
             // 5. Populate Default Radio Playlist (Fallback)
             const fallbackContainer = document.getElementById('fallback-container');
             const fallbackCountBadge = document.getElementById('fallback-count');
+            const fallbackTabBadge = document.getElementById('fallback-badge');
             fallbackContainer.innerHTML = '';
 
             const fallbackTracks = state.fallback_playlist || [];
             const fallbackIndex = state.fallback_index !== undefined ? state.fallback_index : 0;
-            fallbackCountBadge.innerText = `${fallbackTracks.length} track${fallbackTracks.length === 1 ? '' : 's'}`;
+            if (fallbackCountBadge) fallbackCountBadge.innerText = `${fallbackTracks.length} track${fallbackTracks.length === 1 ? '' : 's'}`;
+            if (fallbackTabBadge) fallbackTabBadge.innerText = fallbackTracks.length;
 
             const isFallbackActive = state.active_track && (state.active_track.added_by_ip === 'system' || (state.active_track.id && state.active_track.id.startsWith('fallback-')));
             const currentFallbackPlayingIndex = isFallbackActive ? (fallbackIndex - 1 + fallbackTracks.length) % fallbackTracks.length : -1;
@@ -652,6 +703,175 @@
             lucide.createIcons();
         }
 
+        // Tab Navigation State
+        let currentTab = 'queue';
+        let historyData = [];
+
+        function switchTab(tabName) {
+            currentTab = tabName;
+            
+            const tabs = ['queue', 'history', 'fallback'];
+            tabs.forEach(tab => {
+                const pane = document.getElementById(`tab-pane-${tab}`);
+                const btn = document.getElementById(`tab-btn-${tab}`);
+                if (tab === tabName) {
+                    if (pane) pane.classList.remove('hidden');
+                    if (btn) {
+                        btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-mono font-medium transition-all duration-200 bg-white/10 text-white shadow-sm flex items-center gap-1.5 focus:outline-none";
+                    }
+                } else {
+                    if (pane) pane.classList.add('hidden');
+                    if (btn) {
+                        btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-mono font-medium transition-all duration-200 text-white/50 hover:text-white hover:bg-white/5 flex items-center gap-1.5 focus:outline-none";
+                    }
+                }
+            });
+
+            if (tabName === 'history') {
+                fetchHistory();
+            }
+            lucide.createIcons();
+        }
+
+        // Fetch History from SQLite API
+        async function fetchHistory() {
+            try {
+                const res = await fetch('/history?limit=50');
+                if (res.ok) {
+                    const data = await res.json();
+                    historyData = data.history || [];
+                    renderHistory();
+                }
+            } catch (err) {
+                console.error("Failed to load history:", err);
+            }
+        }
+
+        // Render History Items
+        function renderHistory() {
+            const container = document.getElementById('history-container');
+            const emptyEl = document.getElementById('history-empty');
+            const historyBadge = document.getElementById('history-badge');
+            
+            if (historyBadge) {
+                historyBadge.innerText = historyData.length;
+            }
+
+            if (!container) return;
+            
+            // Clear cards except empty state element
+            const cards = container.querySelectorAll('.history-item-card');
+            cards.forEach(c => c.remove());
+
+            if (historyData.length === 0) {
+                if (emptyEl) emptyEl.classList.remove('hidden');
+                return;
+            }
+
+            if (emptyEl) emptyEl.classList.add('hidden');
+
+            historyData.forEach((item, index) => {
+                const isOwner = item.added_by_ip === CLIENT_IP || CLIENT_IP === '127.0.0.1' || CLIENT_IP === '::1';
+                const playedTime = item.played_at ? formatRelativeTime(item.played_at) : '';
+                
+                const card = document.createElement('div');
+                card.className = "history-item-card bg-white/[0.01] border border-white/5 rounded-xl p-3.5 flex items-center justify-between gap-4 hover:border-white/10 transition-all duration-300 hover-scale";
+                
+                // Track item object for re-queueing
+                const trackPayload = encodeURIComponent(JSON.stringify({
+                    url: item.url,
+                    title: item.title,
+                    duration: item.duration,
+                    thumbnail: item.thumbnail
+                })).replace(/'/g, "%27");
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-3.5 min-w-0 flex-grow">
+                        <!-- Index -->
+                        <span class="text-xs font-mono text-white/20 w-4 text-right">${index + 1}</span>
+                        
+                        <!-- Thumbnail -->
+                        <div class="w-10 h-10 rounded bg-white/5 border border-white/5 overflow-hidden flex-shrink-0 flex items-center justify-center">
+                            ${item.thumbnail ? `<img src="${item.thumbnail}" class="w-full h-full object-cover">` : `<i data-lucide="music" class="w-4 h-4 text-white/20"></i>`}
+                        </div>
+                        
+                        <!-- Track Info -->
+                        <div class="min-w-0 flex-grow">
+                            <h4 class="text-xs font-semibold text-white truncate pr-2" title="${item.title}">${item.title}</h4>
+                            <div class="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-white/30 flex-wrap">
+                                <span class="text-crimson-400 font-semibold">${defFormatTime(item.duration)}</span>
+                                <span>•</span>
+                                <span>${item.added_by_ip === CLIENT_IP ? 'You' : item.added_by_ip}</span>
+                                ${playedTime ? `<span>•</span><span class="text-white/40">${playedTime}</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Action Buttons -->
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <button onclick="addTrack('${trackPayload}', false)" class="text-[10px] font-mono font-bold bg-white/5 border border-white/10 hover:bg-crimson-500 hover:border-crimson-500 hover:text-white px-2.5 py-1.5 rounded transition-all duration-200 active:scale-95 focus:outline-none flex items-center gap-1" title="Add to queue">
+                            <i data-lucide="plus" class="w-3 h-3"></i>
+                            <span>Add</span>
+                        </button>
+                        ${isOwner ? `
+                            <button onclick="deleteHistoryItem(${item.id})" class="w-7 h-7 rounded-lg flex items-center justify-center text-white/35 hover:text-rose-500 hover:bg-rose-500/10 transition-all duration-200 focus:outline-none" title="Delete from history">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        ` : `
+                            <span class="w-7 h-7 flex items-center justify-center text-white/10" title="Added by another user">
+                                <i data-lucide="lock" class="w-3 h-3"></i>
+                            </span>
+                        `}
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        // Delete item from history
+        async function deleteHistoryItem(historyId) {
+            try {
+                const res = await fetch(`/history/${historyId}`, { method: 'DELETE' });
+                if (res.ok) {
+                    historyData = historyData.filter(i => i.id !== historyId);
+                    renderHistory();
+                } else {
+                    const data = await res.json();
+                    alert(data.detail || "Failed to delete history item.");
+                }
+            } catch (err) {
+                console.error("Delete history item error:", err);
+            }
+        }
+
+        // Relative time helper
+        function formatRelativeTime(dateString) {
+            try {
+                // SQLite default format is UTC YYYY-MM-DD HH:MM:SS
+                const parsed = new Date(dateString.replace(' ', 'T') + 'Z');
+                if (isNaN(parsed)) return dateString;
+                const now = new Date();
+                const diffSec = Math.floor((now - parsed) / 1000);
+                if (diffSec < 60) return "just now";
+                const diffMin = Math.floor(diffSec / 60);
+                if (diffMin < 60) return `${diffMin}m ago`;
+                const diffHour = Math.floor(diffMin / 60);
+                if (diffHour < 24) return `${diffHour}h ago`;
+                const diffDay = Math.floor(diffHour / 24);
+                return `${diffDay}d ago`;
+            } catch (e) {
+                return dateString;
+            }
+        }
+
+        // Search Pagination State
+        let currentSearchQuery = "";
+        let currentSearchPage = 1;
+        let searchPageLimit = 15;
+        let searchHasMore = false;
+        let isSearchLoadingMore = false;
+
         // Handle Real-time search query inputs
         function handleSearchInput(e) {
             const query = e.target.value.trim();
@@ -661,18 +881,23 @@
             if (searchTimeout) clearTimeout(searchTimeout);
 
             if (query.length < 2) {
+                currentSearchQuery = "";
                 resultsPanel.innerHTML = "";
                 resultsPanel.classList.add('hidden');
                 return;
             }
 
+            currentSearchQuery = query;
+            currentSearchPage = 1;
+
             spinner.classList.remove('hidden');
 
             searchTimeout = setTimeout(async () => {
                 try {
-                    const res = await fetch(`/search?q=${encodeURIComponent(query)}`);
+                    const res = await fetch(`/search?q=${encodeURIComponent(query)}&page=1&limit=${searchPageLimit}`);
                     const data = await res.json();
-                    renderSearchResults(data.results);
+                    searchHasMore = data.has_more;
+                    renderSearchResults(data.results, false);
                 } catch (err) {
                     console.error("Search failed:", err);
                 } finally {
@@ -681,12 +906,44 @@
             }, 500);
         }
 
-        // Render real-time dynamic search results
-        function renderSearchResults(results) {
-            const resultsPanel = document.getElementById('search-results');
-            resultsPanel.innerHTML = "";
+        // Load More Search Results (Pagination)
+        async function loadMoreSearch() {
+            if (!currentSearchQuery || isSearchLoadingMore) return;
+            isSearchLoadingMore = true;
+            
+            const loadMoreBtn = document.getElementById('load-more-search-btn');
+            if (loadMoreBtn) {
+                loadMoreBtn.innerText = "Loading more...";
+                loadMoreBtn.disabled = true;
+            }
 
-            if (!results || results.length === 0) {
+            try {
+                const nextPage = currentSearchPage + 1;
+                const res = await fetch(`/search?q=${encodeURIComponent(currentSearchQuery)}&page=${nextPage}&limit=${searchPageLimit}`);
+                const data = await res.json();
+                currentSearchPage = nextPage;
+                searchHasMore = data.has_more;
+                renderSearchResults(data.results, true);
+            } catch (err) {
+                console.error("Load more search failed:", err);
+            } finally {
+                isSearchLoadingMore = false;
+            }
+        }
+
+        // Render dynamic search results with pagination support
+        function renderSearchResults(results, append = false) {
+            const resultsPanel = document.getElementById('search-results');
+            
+            // Remove previous pagination button if existing
+            const existingBtn = document.getElementById('load-more-search-container');
+            if (existingBtn) existingBtn.remove();
+
+            if (!append) {
+                resultsPanel.innerHTML = "";
+            }
+
+            if ((!results || results.length === 0) && !append) {
                 resultsPanel.innerHTML = `<div class="p-4 text-xs font-mono text-white/30 text-center">No streaming sources found</div>`;
                 resultsPanel.classList.remove('hidden');
                 return;
@@ -694,9 +951,9 @@
 
             resultsPanel.classList.remove('hidden');
 
-            results.forEach(item => {
+            (results || []).forEach(item => {
                 const row = document.createElement('div');
-                row.className = "flex items-center justify-between p-4 gap-4 hover:bg-white/[0.02] transition-colors";
+                row.className = "flex items-center justify-between p-4 gap-4 hover:bg-white/[0.02] transition-colors border-b border-white/5 last:border-b-0";
                 
                 row.innerHTML = `
                     <div class="flex items-center gap-3 min-w-0">
@@ -704,27 +961,74 @@
                             ${item.thumbnail ? `<img src="${item.thumbnail}" class="w-full h-full object-cover">` : `<i data-lucide="music" class="w-4 h-4 text-white/20"></i>`}
                         </div>
                         <div class="min-w-0">
-                            <h4 class="text-xs font-semibold text-white truncate pr-2">${item.title}</h4>
+                            <h4 class="text-xs font-semibold text-white truncate pr-2" title="${item.title}">${item.title}</h4>
                             <span class="text-[10px] font-mono text-crimson-400">${defFormatTime(item.duration)}</span>
                         </div>
                     </div>
                     
                     <div class="flex gap-2 flex-shrink-0">
-                        <button onclick="addTrack('${encodeURIComponent(JSON.stringify(item)).replace(/'/g, "%27")}', true)" class="text-[10px] font-mono font-bold bg-white/5 border border-white/10 hover:bg-crimson-500 hover:border-crimson-500 hover:text-white px-2.5 py-1.5 rounded transition-all duration-200 active:scale-95 focus:outline-none">
-                            Next
-                        </button>
-                        <button onclick="addTrack('${encodeURIComponent(JSON.stringify(item)).replace(/'/g, "%27")}', false)" class="text-[10px] font-mono font-bold bg-crimson-500 hover:bg-crimson-600 text-white px-2.5 py-1.5 rounded transition-all duration-200 active:scale-95 focus:outline-none">
-                            + Add
+                        <button onclick="addTrack('${encodeURIComponent(JSON.stringify(item)).replace(/'/g, "%27")}', false)" class="text-[10px] font-mono font-bold bg-crimson-500 hover:bg-crimson-600 text-white px-3 py-1.5 rounded-lg transition-all duration-200 active:scale-95 focus:outline-none flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3 h-3"></i>
+                            <span>Add</span>
                         </button>
                     </div>
                 `;
                 resultsPanel.appendChild(row);
             });
+
+            // If there might be more results, append the Load More button
+            if (searchHasMore) {
+                const loadMoreDiv = document.createElement('div');
+                loadMoreDiv.id = "load-more-search-container";
+                loadMoreDiv.className = "p-3 text-center bg-white/[0.02] border-t border-white/5";
+                loadMoreDiv.innerHTML = `
+                    <button id="load-more-search-btn" onclick="loadMoreSearch()" class="text-xs font-mono text-white/60 hover:text-white bg-white/5 hover:bg-white/10 px-4 py-2 rounded-lg border border-white/10 transition-all duration-200 focus:outline-none">
+                        Load More Results (Page ${currentSearchPage + 1})
+                    </button>
+                `;
+                resultsPanel.appendChild(loadMoreDiv);
+            }
+
             lucide.createIcons();
         }
 
+        // Toast Notification helper
+        function showToast(message, type = "info") {
+            let toastContainer = document.getElementById('toast-container');
+            if (!toastContainer) {
+                toastContainer = document.createElement('div');
+                toastContainer.id = 'toast-container';
+                toastContainer.className = "fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none";
+                document.body.appendChild(toastContainer);
+            }
+
+            const toast = document.createElement('div');
+            const isError = type === "error";
+            toast.className = `px-4 py-3 rounded-xl border text-xs font-mono shadow-2xl backdrop-blur-xl transition-all duration-300 transform translate-y-2 opacity-0 pointer-events-auto flex items-center gap-2.5 ${
+                isError 
+                    ? 'bg-rose-950/90 border-rose-500/30 text-rose-200 shadow-rose-950/50' 
+                    : 'bg-emerald-950/90 border-emerald-500/30 text-emerald-200 shadow-emerald-950/50'
+            }`;
+
+            toast.innerHTML = `
+                <i data-lucide="${isError ? 'alert-circle' : 'check-circle'}" class="w-4 h-4 flex-shrink-0 ${isError ? 'text-rose-400' : 'text-emerald-400'}"></i>
+                <span>${message}</span>
+            `;
+            toastContainer.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
         // Add track endpoint trigger
-        async function addTrack(itemEncoded, playNext) {
+        async function addTrack(itemEncoded, playNext = false) {
             const item = JSON.parse(decodeURIComponent(itemEncoded));
             const searchInput = document.getElementById('search-input');
             const resultsPanel = document.getElementById('search-results');
@@ -742,23 +1046,27 @@
                     })
                 });
 
+                const data = await response.json();
+
                 if (response.ok) {
-                    // Clear search
-                    searchInput.value = "";
-                    resultsPanel.innerHTML = "";
-                    resultsPanel.classList.add('hidden');
+                    showToast(`Added "${item.title}" to queue`, "success");
+                    // Switch to Queue tab to see addition
+                    if (currentTab !== 'queue') {
+                        switchTab('queue');
+                    }
                 } else {
-                    const data = await response.json();
-                    alert(data.detail || "Failed to queue track.");
+                    showToast(data.detail || "Bu şarkı zaten sırada veya çalıyor.", "error");
                 }
             } catch (err) {
                 console.error("Queue track failed:", err);
+                showToast("Şarkı eklenirken bir hata oluştu.", "error");
             }
         }
 
         // Connect upon DOM mounting
         window.addEventListener('DOMContentLoaded', () => {
             connectWebSocket();
+            fetchHistory();
         });
     </script>
 </body>
