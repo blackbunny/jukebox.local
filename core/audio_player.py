@@ -258,6 +258,11 @@ class AudioPlayer:
     def skip(self):
         """Signals the loop thread to skip the current track."""
         self.skip_requested = True
+        try:
+            if self.player:
+                self.player.stop()
+        except Exception as e:
+            logger.warning(f"Error stopping player during skip: {e}")
 
     def set_volume(self, volume: int):
         """Sets the volume on the VLC player and updates the queue state."""

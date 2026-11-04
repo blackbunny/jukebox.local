@@ -22,10 +22,10 @@ logger = logging.getLogger("JukeboxMain")
 
 def seed_fallback_playlist():
     """Fetches tracks from the default YouTube playlist URL and seeds the QueueManager."""
-    tracks = fetch_default_playlist()
-    if tracks:
-        queue_manager.set_fallback_playlist(tracks)
-        logger.info(f"Successfully loaded fallback queue with {len(tracks)} tracks.")
+    tracks = fetch_default_playlist() or []
+    total = queue_manager.set_fallback_playlist(tracks)
+    if total > 0:
+        logger.info(f"Successfully loaded fallback queue with {total} tracks.")
         broadcast_state()
     else:
         logger.warning("No playable entries found for fallback playlist.")

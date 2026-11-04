@@ -9,6 +9,7 @@ import yt_dlp
 from core.queue_manager import QueueManager
 from core.audio_player import AudioPlayer
 from core.history_manager import HistoryManager
+from core.playlist_fetcher import fetch_default_playlist, fetch_playlist_tracks, parse_youtube_url
 
 logger = logging.getLogger("JukeboxAPI")
 
@@ -75,6 +76,14 @@ class AddTrackRequest(BaseModel):
     play_next: bool = False
     thumbnail: str | None = None
 
+class ImportPlaylistRequest(BaseModel):
+    url: str
+    target: str = "radio"  # "radio" or "queue"
+
+class PlayRadioTrackRequest(BaseModel):
+    index: int | None = None
+    url: str | None = None
+
 def search_youtube(query: str, page: int = 1, limit: int = 15) -> list[dict]:
     """Uses yt-dlp to search YouTube with pagination and return a lightweight list of results."""
     # Ensure sane boundaries
@@ -129,14 +138,42 @@ async def search_tracks(
     page: int = Query(1, ge=1),
     limit: int = Query(15, ge=1, le=50)
 ):
-    """Searches YouTube and returns paginated list of songs."""
-    results = search_youtube(q, page=page, limit=limit)
-    return {
-        "results": results,
-        "page": page,
-        "limit": limit,
-        "has_more": len(results) == limit
-    }
+    """Searches YouTube or parses YouTube playlist/video URLs directly."""
+    kind, ident, norm_url = parse_youtube_url(q)
+    if kind == "playlist":
+        # Query is a YouTube playlist URL or ID
+        title, tracks = await asyncio.to_thread(fetch_playlist_tracks, norm_url, 100)
+        return {
+            "is_playlist": True,
+            "playlist_title": title,
+            "playlist_url": norm_url,
+            "total_entries": len(tracks),
+            "results": tracks,
+            "page": 1,
+            "limit": len(tracks),
+            "has_more": False
+        }
+    elif kind == "video":
+        # Query is a direct YouTube video URL
+        title, tracks = await asyncio.to_thread(fetch_playlist_tracks, norm_url, 1)
+        return {
+            "is_playlist": False,
+            "is_direct_video": True,
+            "results": tracks,
+            "page": 1,
+            "limit": len(tracks),
+            "has_more": False
+        }
+    else:
+        # Standard keyword search
+        results = await asyncio.to_thread(search_youtube, q, page=page, limit=limit)
+        return {
+            "is_playlist": False,
+            "results": results,
+            "page": page,
+            "limit": limit,
+            "has_more": len(results) == limit
+        }
 
 @app.get("/history")
 async def get_history(
@@ -200,6 +237,83 @@ async def set_player_volume(volume: int = Query(..., ge=0, le=100)):
     """Sets the player volume."""
     audio_player.set_volume(volume)
     return {"success": True, "volume": volume}
+
+@app.post("/player/radio/play")
+async def play_radio_track(payload: PlayRadioTrackRequest):
+    """Directly plays a specific track from the fallback radio playlist."""
+    track = queue_manager.select_fallback_track(index=payload.index, url=payload.url)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found in radio playlist.")
+    audio_player.skip()
+    return {"success": True, "track": track}
+
+@app.post("/playlist/reload")
+@app.post("/playlist/refresh")
+async def reload_playlist():
+    """Re-fetches the default YouTube playlist and updates fallback tracks while retaining custom tracks."""
+    logger.info("Manual reload of default playlist triggered...")
+    tracks = await asyncio.to_thread(fetch_default_playlist)
+    if tracks:
+        total = queue_manager.set_fallback_playlist(tracks)
+        broadcast_state()
+        logger.info(f"Successfully reloaded fallback playlist with {total} total tracks.")
+        return {
+            "success": True,
+            "count": total,
+            "message": f"Successfully reloaded radio playlist ({total} total tracks)."
+        }
+    else:
+        logger.error("Failed to fetch tracks from default playlist during reload.")
+        raise HTTPException(status_code=500, detail="Failed to fetch tracks from default playlist.")
+
+
+@app.delete("/playlist/radio")
+async def remove_radio_track(url: str = Query(...)):
+    """Removes a custom track from the fallback radio rotation."""
+    success, message = queue_manager.remove_fallback_track(url)
+    if not success:
+        raise HTTPException(status_code=404, detail=message)
+    broadcast_state()
+    return {"success": True, "message": message}
+
+
+@app.post("/playlist/import")
+async def import_playlist(payload: ImportPlaylistRequest, request: Request):
+    """
+    Imports a YouTube playlist or video URL into either the fallback radio playlist or collaborative queue.
+    """
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    url = payload.url.strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="URL cannot be empty.")
+
+    logger.info(f"Importing playlist from URL: {url} (Target: {payload.target})")
+    title, tracks = await asyncio.to_thread(fetch_playlist_tracks, url, 300)
+    if not tracks:
+        raise HTTPException(status_code=400, detail="No playable tracks found at this URL.")
+
+    if payload.target == "queue":
+        added, total = queue_manager.add_multiple_tracks(tracks, client_ip)
+        broadcast_state()
+        return {
+            "success": True,
+            "target": "queue",
+            "playlist_title": title,
+            "added_count": added,
+            "total_count": total,
+            "message": f"Added {added} tracks from '{title}' to Queue."
+        }
+    else:
+        added, total = queue_manager.append_fallback_playlist(tracks, client_ip=client_ip)
+        broadcast_state()
+        return {
+            "success": True,
+            "target": "radio",
+            "playlist_title": title,
+            "added_count": added,
+            "total_count": total,
+            "message": f"Added {added} tracks from '{title}' to Radio playlist (Total: {total})."
+        }
 
 
 @app.websocket("/ws")
