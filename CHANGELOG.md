@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-12-11
+
+### Fixed
+- **Double skip / songs skipping (`core/audio_player.py`):** `skip()` no longer calls `player.stop()` from the API thread; it only raises the flag and the playback loop stops the player. Previously the late `stop()` killed the newly started track, so two songs were skipped.
+- **Every track failing to resolve (`core/audio_player.py`):** Removed the forced `android`/`ios` yt-dlp player clients; YouTube now returns no audio formats for them ("Requested format is not available"), which made the player skip through the whole radio list. Default clients work.
+- **VLC HTTP 403 on streams (`core/audio_player.py`):** googlevideo URLs from the only working yt-dlp client (android_vr) return 403 unless a `Range` header is sent, which VLC doesn't do, so every track ended after ~1s. Tracks are now downloaded by yt-dlp into a temp cache (`jukebox_cache`) and played as local files; old cache files are removed when the next track starts.
+- **Outdated yt-dlp (deployment note):** yt-dlp 2026.06.09 got HTTP 403 on every download; upgrading to 2026.12.06 fixed it. `requirements.txt` only pins `>=`, so run `pip install -U yt-dlp` regularly.
+- **Crackle in first seconds of each track (`core/audio_player.py`):** Set volume before `play()` (network buffer options are moot now that tracks play from local files, which also removes start-up stutter caused by network underruns).
+
 ## [Unreleased] - 2026-11-04
 
 ### Added

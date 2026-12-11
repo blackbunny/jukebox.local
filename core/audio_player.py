@@ -1,9 +1,13 @@
 import logging
+import os
+import tempfile
 import threading
 import time
 import yt_dlp
 
 logger = logging.getLogger("JukeboxAudioPlayer")
+
+CACHE_DIR = os.path.join(tempfile.gettempdir(), "jukebox_cache")
 
 # Attempt VLC import and initialization
 try:
@@ -111,27 +115,47 @@ class AudioPlayer:
             self.player.audio_set_volume(initial_volume)
 
     def resolve_stream_url(self, youtube_url: str) -> str | None:
-        """Fetches the raw streaming audio URL using yt-dlp."""
+        """
+        Downloads the track's audio with yt-dlp into a local cache file and returns its path.
+
+        YouTube's only currently working client (android_vr) serves googlevideo URLs that answer
+        HTTP 403 to requests lacking a Range header, which VLC does not send, so VLC cannot stream
+        them directly. yt-dlp downloads in ranged chunks itself, so we hand VLC a local file.
+        """
+        os.makedirs(CACHE_DIR, exist_ok=True)
         ydl_opts = {
             'format': 'bestaudio/best',
             'quiet': True,
             'no_warnings': True,
             'nocheckcertificate': True,
-            'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
+            'noplaylist': True,
+            'noprogress': True,
+            'outtmpl': os.path.join(CACHE_DIR, '%(id)s.%(ext)s'),
+            'overwrites': False,
         }
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(youtube_url, download=False)
-                if 'url' in info:
-                    return info['url']
-                elif 'formats' in info:
-                    audio_formats = [f for f in info['formats'] if f.get('vcodec') == 'none']
-                    if audio_formats:
-                        return audio_formats[-1]['url']
-                    return info['formats'][-1]['url']
+                info = ydl.extract_info(youtube_url, download=True)
+                path = info.get('requested_downloads', [{}])[0].get('filepath') or ydl.prepare_filename(info)
+                if path and os.path.exists(path):
+                    return path
         except Exception as e:
             logger.error(f"Failed to resolve streaming URL for {youtube_url}: {e}")
         return None
+
+    @staticmethod
+    def _cleanup_cache(keep_path: str | None):
+        """Removes cached audio files other than the one currently playing."""
+        try:
+            for name in os.listdir(CACHE_DIR):
+                full = os.path.join(CACHE_DIR, name)
+                if full != keep_path and os.path.isfile(full):
+                    try:
+                        os.remove(full)
+                    except OSError:
+                        pass
+        except FileNotFoundError:
+            pass
 
     def start(self):
         """Starts the background playback loop thread."""
@@ -195,14 +219,16 @@ class AudioPlayer:
                                 time.sleep(1.0)
                                 continue
                             
-                            media = self.vlc_instance.media_new(stream_url)
+                            media = self.vlc_instance.media_new_path(stream_url)
                             self.player.set_media(media)
+                            self.player.audio_set_volume(self.queue_manager.volume)
                             self.player.play()
                             self.player.audio_set_volume(self.queue_manager.volume)
                             self.queue_manager.set_playing_state(True)
                             # Only record user-queued tracks to history (exclude fallback radio)
                             if self.history_manager and next_track.get("added_by_ip") != "system":
                                 self.history_manager.add_to_history(next_track)
+                            self._cleanup_cache(stream_url)
                             logger.info(f"Started streaming: {next_track['title']}")
                             self.broadcast_callback()
                             time.sleep(0.5)
@@ -257,12 +283,10 @@ class AudioPlayer:
  
     def skip(self):
         """Signals the loop thread to skip the current track."""
+        # Only raise the flag: the playback loop thread is the sole owner of
+        # player.stop(). Stopping here as well raced with the loop and could
+        # kill the freshly started next track, skipping two songs at once.
         self.skip_requested = True
-        try:
-            if self.player:
-                self.player.stop()
-        except Exception as e:
-            logger.warning(f"Error stopping player during skip: {e}")
 
     def set_volume(self, volume: int):
         """Sets the volume on the VLC player and updates the queue state."""
